@@ -27,8 +27,41 @@ Vaatii Xcoden komentorivityökalut (Swift 5.9+) ja macOS 13:n tai uudemman.
 | G | haamuauto päälle/pois |
 | R | aloita alusta |
 | P | tauko |
+| T | säädöt |
 | H | ohjeet |
 | Esc | valikkoon |
+
+### Peliohjain
+
+Xbox-, PlayStation- ja muut MFi-ohjaimet toimivat GameController-kehyksen kautta. Ohjaimen voi kytkeä kesken pelin.
+
+| Ohjain | Toiminto |
+|---|---|
+| Vasen tikku / ristiohjain | ohjaus (analoginen) |
+| RT / LT | kaasu / jarru (analogiset) |
+| A | käsijarru (valikoissa: valitse) |
+| B | valikoissa: takaisin |
+| RB / LB | vaihde ylös / alas |
+| X | kamera |
+| Y | aloita alusta |
+| ≡ (Menu) | tauko |
+| ⧉ (View/Options) | valikkoon |
+
+## Säädöt
+
+Valikon kohdasta **SÄÄDÖT** (tai pelissä T) pelituntumaa voi säätää pykälittäin. Keskipykälä on auton oma tuntuma.
+
+| Säätö | Vaikutus |
+|---|---|
+| Pito | renkaiden kokonaispito (×0,8 … ×1,22) |
+| Tasapaino | etu- ja takapidon suhde: paljon aliohjaava … paljon yliohjaava |
+| Luiston luonne | pidon pudotus huipun jälkeen: terävä … kelluva |
+| Teho | moottorin vääntö (×0,7 … ×1,45) |
+| Painonsiirto | painopisteen korkeus ja jousituksen viive: jäykkä … keinuva |
+| Ohjausnopeus | pyörien kääntönopeus |
+| Ohjausapu | pois / kevyt / normaali / vahva |
+
+Säädöt koskevat kaikkia autoja. Ennätykset ja haamut tallennetaan erikseen, jos säädöt poikkeavat oletuksista.
 
 ## Sisältö
 
@@ -60,6 +93,6 @@ Vaatii Xcoden komentorivityökalut (Swift 5.9+) ja macOS 13:n tai uudemman.
 ## Seuraavia askelia
 
 - Tekoälyvastustajat. `AIDriver` on jo olemassa ja ajaa kierroksen kaikilla autoilla.
-- Peliohjaimen tuki (GameController.framework), jolloin kaasu ja ohjaus ovat analogisia.
+- Ohjaimen tärinä (haptiikka) driftiin ja törmäyksiin.
 - Kaksinpeli samalla ruudulla.
 - Ratojen määrittely tiedostosta ja rataeditori.

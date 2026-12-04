@@ -120,7 +120,9 @@ final class HUD {
         help.text = """
         ↑/W kaasu   ↓/S jarru & pakki   ←→/A D ohjaus   VÄLI käsijarru
         C kamera   +/- zoom   G haamu   M vaihteisto   E/Q vaihteet (man.)
-        R alusta   P tauko   H ohjeet   ESC valikko
+        R alusta   P tauko   T säädöt   H ohjeet   ESC valikko
+        🎮 tikku ohjaus · RT kaasu · LT jarru · A käsijarru · RB/LB vaihteet
+           X kamera · Y alusta · ≡ tauko · ⧉ valikko
         """
         unit.text = "km/h"
     }

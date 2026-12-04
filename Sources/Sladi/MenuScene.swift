@@ -6,7 +6,7 @@ final class MenuScene: SKScene {
     private var trackIndex = Settings.trackIndex
     private var carIndex = Settings.carIndex
     private var autoGearbox = Settings.autoGearbox
-    private var steerAssist = Settings.steerAssist
+    private let padLabel = ShadowLabel(font: Fonts.bold, size: 15, color: NSColor(srgbRed: 0.5, green: 1, blue: 0.5, alpha: 1), align: .center)
 
     private let title = ShadowLabel(font: Fonts.heading, size: 96, color: NSColor(srgbRed: 1, green: 0.78, blue: 0.2, alpha: 1), align: .center)
     private let tagline = ShadowLabel(font: Fonts.bold, size: 20, color: NSColor(white: 0.85, alpha: 1), align: .center)
@@ -48,7 +48,7 @@ final class MenuScene: SKScene {
         addChild(title)
         addChild(tagline)
         addChild(cursor)
-        let names = ["RATA", "AUTO", "VAIHTEISTO", "OHJAUSAVUSTIN", ""]
+        let names = ["RATA", "AUTO", "VAIHTEISTO", "SÄÄDÖT", ""]
         for n in names {
             let l = ShadowLabel(font: Fonts.heading, size: 26, color: NSColor(white: 0.75, alpha: 1), align: .right, valign: .center)
             l.text = n
@@ -64,6 +64,7 @@ final class MenuScene: SKScene {
         addChild(bestLabel)
         hint.text = "↑↓ valitse   ←→ muuta   ENTER aja   ⌘Q lopeta   ⌃⌘F koko näyttö"
         addChild(hint)
+        addChild(padLabel)
         addChild(preview)
         addChild(carSprite)
         layout()
@@ -87,6 +88,7 @@ final class MenuScene: SKScene {
         info.position = CGPoint(x: 0, y: top - 5 * 46 - 4)
         bestLabel.position = CGPoint(x: 0, y: top - 5 * 46 - 30)
         hint.position = CGPoint(x: 0, y: -h + 30)
+        padLabel.position = CGPoint(x: 0, y: -h + 54)
         let midY = (top - 5 * 46 - 30 + (-h + 50)) / 2
         preview.position = CGPoint(x: 230, y: midY)
         carSprite.position = CGPoint(x: -230, y: midY)
@@ -99,7 +101,7 @@ final class MenuScene: SKScene {
         valueLabels[0].text = "‹ \(ts.name) ›"
         valueLabels[1].text = "‹ \(cs.name) ›"
         valueLabels[2].text = "‹ \(autoGearbox ? "automaatti" : "manuaali") ›"
-        valueLabels[3].text = "‹ \(steerAssist ? "päällä" : "pois") ›"
+        valueLabels[3].text = Tuning.isDefault ? "oletukset ›" : "omat säädöt ›"
         valueLabels[4].text = "AJA!"
         valueLabels[4].color = row == 4 ? NSColor(srgbRed: 0.5, green: 1, blue: 0.5, alpha: 1) : .white
         for i in 0..<rowCount {
@@ -109,16 +111,14 @@ final class MenuScene: SKScene {
         case 0: info.text = ts.blurb
         case 1: info.text = "\(cs.blurb)  (\(cs.drive.label), \(cs.horsepower) hv, \(Int(cs.mass)) kg)"
         case 2: info.text = autoGearbox ? "Vaihteet vaihtuvat itsestään." : "E = vaihde ylös, Q = vaihde alas."
-        case 3: info.text = steerAssist
-            ? "Etupyörät hakeutuvat luiston suuntaan (vastaohjaus helpottuu)."
-            : "Suora ohjaus: vastaohjaus on täysin sinun käsissäsi."
+        case 3: info.text = "Pito, ali-/yliohjaus, luiston luonne, teho, jousitus, ohjaus ja ohjausapu. ENTER avaa."
         default: info.text = "\(ts.name) · \(cs.name)"
         }
         let d = UserDefaults.standard
-        let key = "\(ts.id).\(cs.id)"
+        let key = "\(ts.id).\(cs.id)\(Tuning.recordSuffix)"
         let best = d.object(forKey: "best.\(key)") != nil ? formatTime(d.double(forKey: "best.\(key)")) : "–"
         let drift = d.integer(forKey: "drift.\(key)")
-        bestLabel.text = "Ennätys: \(best)    Paras drifti: \(drift)"
+        bestLabel.text = "Ennätys: \(best)    Paras drifti: \(drift)" + (Tuning.isDefault ? "" : "   (omat säädöt)")
 
         let mm = Assets.minimapOnly(trackIndex)
         preview.texture = SKTexture(cgImage: mm)
@@ -134,19 +134,39 @@ final class MenuScene: SKScene {
     override func update(_ currentTime: TimeInterval) {
         spin += 1.0 / 60
         carSprite.zRotation = CGFloat(0.6 * sin(spin * 0.8) + .pi / 2)
+        let p = Gamepad.shared.poll()
+        padLabel.text = p.connected ? "🎮 \(p.name) – A valitse, B takaisin" : ""
+        if p.navUp { move(-1) }
+        else if p.navDown { move(1) }
+        else if p.navLeft { change(-1); refresh() }
+        else if p.navRight { change(1); refresh() }
+        else if p.confirm { activate() }
+    }
+
+    private func move(_ d: Int) {
+        row = (row + d + rowCount) % rowCount
+        refresh()
+    }
+
+    private func activate() {
+        if row == 3 {
+            view?.presentScene(TuningScene(size: size), transition: .fade(withDuration: 0.3))
+        } else {
+            start()
+        }
     }
 
     override func keyDown(with event: NSEvent) {
         if event.isARepeat { return }
         switch event.keyCode {
-        case Key.up, Key.w: row = (row + rowCount - 1) % rowCount
-        case Key.down, Key.s: row = (row + 1) % rowCount
-        case Key.left, Key.a: change(-1)
-        case Key.right, Key.d: change(1)
-        case Key.ret, Key.enter, Key.space: start()
+        case Key.up, Key.w: move(-1)
+        case Key.down, Key.s: move(1)
+        case Key.left, Key.a: change(-1); refresh()
+        case Key.right, Key.d: change(1); refresh()
+        case Key.ret, Key.enter, Key.space: activate()
+        case Key.t: row = 3; activate()
         default: return
         }
-        refresh()
     }
 
     private func change(_ d: Int) {
@@ -154,13 +174,12 @@ final class MenuScene: SKScene {
         case 0: trackIndex = (trackIndex + d + TrackSpec.all.count) % TrackSpec.all.count
         case 1: carIndex = (carIndex + d + CarSpec.all.count) % CarSpec.all.count
         case 2: autoGearbox.toggle()
-        case 3: steerAssist.toggle()
+        case 3: if d > 0 { activate() }
         default: break
         }
         Settings.trackIndex = trackIndex
         Settings.carIndex = carIndex
         Settings.autoGearbox = autoGearbox
-        Settings.steerAssist = steerAssist
     }
 
     private func start() {
@@ -168,7 +187,6 @@ final class MenuScene: SKScene {
         c.trackIndex = trackIndex
         c.carIndex = carIndex
         c.autoGearbox = autoGearbox
-        c.steerAssist = steerAssist
         view?.presentScene(GameScene(size: size, config: c), transition: .fade(withDuration: 0.35))
     }
 }

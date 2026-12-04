@@ -29,7 +29,7 @@ enum Tools {
 
             // Kiihdytys
             let car = Car(spec: spec)
-            car.steerAssist = false
+            car.assistLevel = 0
             var t = 0.0, t100: Double?, maxV = 0.0
             var inp = DriverInput(); inp.throttle = 1
             while t < 40 {
@@ -56,7 +56,7 @@ enum Tools {
             // Tasainen ympyrä: 60 km/h, ohjaus vasemmalle pidossa
             for assist in [false, true] {
                 let c3 = Car(spec: spec)
-                c3.steerAssist = assist
+                c3.assistLevel = assist ? 2 : 0
                 c3.vel = V2(16.7, 0)
                 for i in 0..<4 { c3.wheels[i].omega = 16.7 / spec.wheelRadius }
                 c3.gear = 2
@@ -129,6 +129,35 @@ enum Tools {
             let c5 = Car(spec: spec)
             for _ in 0..<(120 * 5) { tick(c5, DriverInput(), w) }
             print(String(format: "  lepo 5 s: siirtymä %.4f m", c5.pos.len))
+        }
+
+        print("\n== Säätöjen ääripäät (Kärppä, Kesäpuisto, tekoäly) ==")
+        let summer = Track(TrackSpec.summer)
+        let combos: [(String, [Int])] = [
+            ("kaikki minimi", [0, 0, 0, 0, 0, 0, 0]),
+            ("kaikki maksimi", [4, 4, 4, 4, 4, 4, 3]),
+            ("liukas+yliohj.+hurja", [0, 4, 0, 4, 4, 2, 2]),
+            ("tarrautuva+aliohj.", [4, 0, 4, 0, 0, 2, 2]),
+        ]
+        for (name, vals) in combos {
+            for base in [CarSpec.karppa, CarSpec.ukkonen] {
+                let car = Car(spec: Tuning.apply(base, values: vals))
+                car.assistLevel = vals[Tuning.assist]
+                let (p, h) = summer.startPose()
+                car.reset(pos: p, heading: h)
+                var t = 0.0, dist = 0.0, lastS = summer.query(car.pos)!.s, lap: Double?, bad = false
+                let ai = AIDriver()
+                while t < 240 && lap == nil {
+                    tick(car, ai.input(car: car, track: summer), summer)
+                    t += dt
+                    guard car.pos.x.isFinite, let q = summer.query(car.pos) else { bad = true; break }
+                    var dS = q.s - lastS
+                    if dS > summer.length / 2 { dS -= summer.length } else if dS < -summer.length / 2 { dS += summer.length }
+                    dist += dS; lastS = q.s
+                    if dist >= summer.length { lap = t }
+                }
+                print("  \(name) / \(base.name): " + (bad ? "EPÄVAKAA" : (lap.map { formatTime($0) } ?? String(format: "ei valmis (edennyt %.0f m, nopeus %.0f km/h, kulma %.0f°)", dist, car.speed * 3.6, car.slipAngle * 57.3))))
+            }
         }
 
         print("\n== Tekoälykierrokset ==")

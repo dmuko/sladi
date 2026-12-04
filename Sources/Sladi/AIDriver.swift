@@ -2,14 +2,32 @@ import Foundation
 
 /// Yksinkertainen tekoälykuski: "pure pursuit" -ohjaus keskilinjalle ja nopeus kaarevuuden mukaan.
 /// Käytetään testeissä, kuvakaappauksissa ja tulevien vastustajien pohjana.
-struct AIDriver {
+final class AIDriver {
     var gripFactor = 0.82
     var lineOffset = 0.0
+    private var stuckTime = 0.0
+    private var reverseTime = 0.0
+    private let dt = 1.0 / 120
 
     func input(car: Car, track: Track) -> DriverInput {
         var inp = DriverInput()
         guard let h = track.query(car.pos) else { return inp }
         let v = car.speed
+
+        // Jumissa (esim. pyörähdyksen jälkeen seinää vasten): peruuta kääntäen
+        let facing = vdot(car.forward, track.tangent(atS: h.s))
+        if reverseTime > 0 {
+            reverseTime -= dt
+            inp.brake = 1
+            let side: Double = h.lat > 0 ? 1 : -1
+            inp.steerAngle = (facing > 0 ? side : -side) * car.spec.maxSteer
+            return inp
+        }
+        if v < 1.0 && car.gear >= 0 { stuckTime += dt } else { stuckTime = 0 }
+        if stuckTime > 1.5 {
+            stuckTime = 0
+            reverseTime = 1.6
+        }
         let Ld = 7 + v * 0.45
         let target = track.point(atS: h.s + Ld) + track.tangent(atS: h.s + Ld).perp * lineOffset
         let toT = target - car.pos

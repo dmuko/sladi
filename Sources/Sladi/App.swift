@@ -24,10 +24,6 @@ enum Settings {
         get { d.object(forKey: "set.auto") == nil ? true : d.bool(forKey: "set.auto") }
         set { d.set(newValue, forKey: "set.auto") }
     }
-    static var steerAssist: Bool {
-        get { d.object(forKey: "set.assist") == nil ? true : d.bool(forKey: "set.assist") }
-        set { d.set(newValue, forKey: "set.assist") }
-    }
 }
 
 final class TrackAssets {
@@ -125,6 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.makeFirstResponder(skView)
 
         _ = Sound.shared
+        _ = Gamepad.shared
         let size = skView.bounds.size
         if let path = options.snapshotPath {
             var c = GameConfig()
@@ -136,7 +133,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             c.overview = options.overview
             skView.presentScene(GameScene(size: size, config: c))
         } else {
-            skView.presentScene(MenuScene(size: size))
+            if options.menuSnapshot != nil && CommandLine.arguments.contains("--tuning") {
+                skView.presentScene(TuningScene(size: size))
+            } else {
+                skView.presentScene(MenuScene(size: size))
+            }
             if let mp = options.menuSnapshot {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
                     guard let v = self?.skView, let sc = v.scene else { return }

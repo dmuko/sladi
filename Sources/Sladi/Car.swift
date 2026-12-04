@@ -103,6 +103,9 @@ struct CarSpec {
     var steerSpeed = 3.2
     var dragCoef = 0.40
     var rollRes = 0.013
+    var frontGrip = 1.0    // säätö: aliohjaus/yliohjaus
+    var rearGrip = 1.0
+    var loadLag = 0.08     // painonsiirron viive (jousitus)
     var cylinders = 4
     var color = RGB(0.85, 0.25, 0.15)
     var stripe = RGB(0.95, 0.95, 0.95)
@@ -175,7 +178,8 @@ final class Car {
     var brake = 0.0
     var handbrake = 0.0
     var autoGearbox = true
-    var steerAssist = true
+    /// 0 = pois, 1 = kevyt, 2 = normaali, 3 = vahva
+    var assistLevel = 2
     var impact = 0.0
     var drivenSlip = 0.0
 
@@ -308,17 +312,18 @@ final class Car {
         var target: Double
         if let a = inp.steerAngle {
             target = a
-        } else if steerAssist && lv.x > -1 {
+        } else if assistLevel > 0 && lv.x > -1 {
             // Avustin: ohjauskulma mitataan etuakselin liikesuunnasta. Vauhdissa näppäin kääntää
             // pyörät vain renkaan pidon huippuun asti (ei kyntämistä), hitaasti täyteen lukkoon.
             let vfy = lv.y + yawRate * spec.cgToFront
             let w = smoothstep(1.0, 3.0, lv.x)
             let beta = clamp(atan2(vfy, max(lv.x, 0.1)), -spec.maxSteer, spec.maxSteer) * w
-            var grip = spec.tire.peakAngle * 1.35
+            var grip = spec.tire.peakAngle * [1.35, 1.6, 1.35, 1.2][assistLevel]
             // Driftissä (takapää liukuu) sisäänpäin ohjaava näppäin antaa etupäälle vain osittaisen pidon,
             // jolloin driftikulmaa säädetään kaasulla. Vastaohjaus saa aina täyden pidon.
             let rearSat = smoothstep(0.9, 1.8, 0.5 * (wheels[2].slipNorm + wheels[3].slipNorm))
-            if inp.steer * yawRate > 0 { grip *= lerp(1.0, 0.45, rearSat) }
+            let driftGrip = [1.0, 1.0, 0.45, 0.3][assistLevel]
+            if inp.steer * yawRate > 0 { grip *= lerp(1.0, driftGrip, rearSat) }
             let limit = lerp(spec.maxSteer, grip, smoothstep(2.5, 7, speed))
             target = clamp(beta + inp.steer * limit, -spec.maxSteer, spec.maxSteer)
         } else {
@@ -409,7 +414,7 @@ final class Car {
             let sn = (sx * sx + sy * sy).squareRoot()
             // Kuormaherkkyys: kuormitettu rengas saa suhteessa vähemmän pitoa
             let loadSens = clamp(1 - 0.1 * (load / wheels[i].staticLoad - 1), 0.75, 1.1)
-            let mu = s.tire.mu * sp.mu * loadSens
+            let mu = s.tire.mu * sp.mu * loadSens * (isFront ? s.frontGrip : s.rearGrip)
             var fx = 0.0, fy = 0.0
             if sn > 1e-9 {
                 let f = mu * load * s.tire.curve(sn)
@@ -463,7 +468,7 @@ final class Car {
 
         let f2 = V2.dir(heading)
         let al = V2(vdot(acc, f2), vdot(acc, f2.perp))
-        accelLocal += (al - accelLocal) * min(1, dt / 0.08)
+        accelLocal += (al - accelLocal) * min(1, dt / s.loadLag)
 
         resolveWalls(world)
     }

@@ -7,13 +7,13 @@ enum Key {
     static let r: UInt16 = 15, c: UInt16 = 8, g: UInt16 = 5, p: UInt16 = 35, h: UInt16 = 4
     static let m: UInt16 = 46, q: UInt16 = 12, e: UInt16 = 14
     static let minus: UInt16 = 27, plus: UInt16 = 24, kpMinus: UInt16 = 78, kpPlus: UInt16 = 69
+    static let t: UInt16 = 17
 }
 
 struct GameConfig {
     var trackIndex = 0
     var carIndex = 0
     var autoGearbox = true
-    var steerAssist = true
     var autopilot = false
     var snapshotPath: String?
     var snapshotTime = 8.0
@@ -58,18 +58,21 @@ final class GameScene: SKScene {
     private let ai = AIDriver()
     private var snapshotDone = false
     private var resignObserver: NSObjectProtocol?
+    private var pad = PadState()
+    private let tuned = !Tuning.isDefault
 
     init(size: CGSize, config: GameConfig) {
         self.config = config
         assets = Assets.track(config.trackIndex)
         track = assets.track
-        let spec = CarSpec.all[config.carIndex]
+        let base = CarSpec.all[config.carIndex]
+        let spec = config.autopilot ? base : Tuning.apply(base)
         car = Car(spec: spec)
         car.autoGearbox = config.autoGearbox
-        car.steerAssist = config.steerAssist
+        car.assistLevel = config.autopilot ? 2 : Tuning.assistLevel
         let (p, h) = track.startPose(offset: 5)
         car.reset(pos: p, heading: h)
-        session = Session(track: track, carId: spec.id, startS: 5)
+        session = Session(track: track, carId: spec.id + (config.autopilot ? "" : Tuning.recordSuffix), startS: 5)
         overview = config.overview
         super.init(size: size)
         anchorPoint = CGPoint(x: 0.5, y: 0.5)
@@ -140,13 +143,14 @@ final class GameScene: SKScene {
             goToMenu()
         case Key.r:
             restart()
+        case Key.t:
+            openTuning()
         case Key.c:
             overview.toggle()
         case Key.g:
             showGhost.toggle()
         case Key.p:
-            gamePaused.toggle()
-            if gamePaused { Sound.shared.mute() }
+            togglePause()
         case Key.h:
             showHelp.toggle(); helpTimer = 1e9
         case Key.m:
@@ -172,17 +176,30 @@ final class GameScene: SKScene {
 
     private func down(_ a: UInt16, _ b: UInt16) -> Bool { keys.contains(a) || keys.contains(b) }
 
+    /// Näppäimistö ja peliohjain yhdistettynä: näppäin voittaa, muuten analogiarvot.
     private func playerInput() -> DriverInput {
         var i = DriverInput()
-        i.throttle = down(Key.up, Key.w) ? 1 : 0
-        i.brake = down(Key.down, Key.s) ? 1 : 0
-        i.steer = (down(Key.left, Key.a) ? 1 : 0) - (down(Key.right, Key.d) ? 1 : 0)
-        i.handbrake = keys.contains(Key.space)
+        i.throttle = max(down(Key.up, Key.w) ? 1 : 0, pad.throttle)
+        i.brake = max(down(Key.down, Key.s) ? 1 : 0, pad.brake)
+        let keySteer = (down(Key.left, Key.a) ? 1.0 : 0) - (down(Key.right, Key.d) ? 1.0 : 0)
+        i.steer = keySteer != 0 ? keySteer : pad.steer
+        i.handbrake = keys.contains(Key.space) || pad.handbrake
         i.shiftUp = shiftUpPressed
         i.shiftDown = shiftDownPressed
         shiftUpPressed = false
         shiftDownPressed = false
         return i
+    }
+
+    private func togglePause() {
+        gamePaused.toggle()
+        if gamePaused { Sound.shared.mute() }
+    }
+
+    private func openTuning() {
+        var c = config
+        c.autoGearbox = car.autoGearbox
+        view?.presentScene(TuningScene(size: size, returnTo: c), transition: .fade(withDuration: 0.3))
     }
 
     private func goToMenu() {
@@ -290,6 +307,16 @@ final class GameScene: SKScene {
     // MARK: Piirto
 
     override func update(_ currentTime: TimeInterval) {
+        pad = Gamepad.shared.poll()
+        if !config.autopilot {
+            if pad.menu { goToMenu(); return }
+            if pad.restart { restart(); return }
+            if pad.pause { togglePause() }
+            if pad.camera { overview.toggle() }
+            if pad.shiftUp { shiftUpPressed = true }
+            if pad.shiftDown { shiftDownPressed = true }
+            if let e = Gamepad.shared.takeEvent() { session.showFlash(e, "", time: 1.5) }
+        }
         if lastTime == 0 { lastTime = currentTime }
         let frame = min(currentTime - lastTime, 0.1)
         lastTime = currentTime
@@ -373,7 +400,7 @@ final class GameScene: SKScene {
 
     private func updateHUD(_ dt: Double, ghost: V2?) {
         let s = session
-        hud.lap.text = "KIERROS \(s.lap)"
+        hud.lap.text = "KIERROS \(s.lap)" + (tuned ? "  · omat säädöt" : "")
         hud.time.text = formatTime(s.running ? s.currentLapTime : 0)
         hud.last.text = "EDELL. " + formatTime(s.lastLap)
         hud.best.text = "PARAS  " + formatTime(s.bestLap)
@@ -396,7 +423,7 @@ final class GameScene: SKScene {
         if gamePaused {
             hud.center.text = "TAUKO"
             hud.center.color = .white
-            hud.sub.text = "P jatkaa"
+            hud.sub.text = "P / ≡ jatkaa   T säädöt   ESC valikko"
         } else if countdown > 0 {
             let n = Int(ceil(countdown))
             hud.center.text = "\(n)"
