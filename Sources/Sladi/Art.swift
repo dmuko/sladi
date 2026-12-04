@@ -48,6 +48,7 @@ enum TrackArt {
     }
 
     static func render(_ t: Track, ppm: Double) -> TrackImage {
+        if t.isPad { return renderPad(t, ppm: ppm) }
         let margin = 32.0
         let bmin = t.wallMin - V2(margin, margin)
         let bmax = t.wallMax + V2(margin, margin)
@@ -189,6 +190,11 @@ enum TrackArt {
     }
 
     private static func isClear(_ t: Track, _ p: V2, extra: Double) -> Bool {
+        if t.isPad {
+            // Kentällä koristeet vain maailman rajan ulkopuolelle, jonne autolla ei pääse.
+            let out = max(t.wallMin.x - p.x, p.x - t.wallMax.x, t.wallMin.y - p.y, p.y - t.wallMax.y)
+            return out > extra - 1.5
+        }
         guard let h = t.query(p) else { return true }
         return h.dist > t.wallDist + t.barrierWidth + extra
     }
@@ -333,9 +339,148 @@ enum TrackArt {
         }
     }
 
+    // MARK: Harjoittelukenttä
+
+    /// Kentän maalaukset: rinkulat (keskipiste, säde) ja pujottelumerkit. Pelkkää maalia, ei esteitä.
+    static let padRings: [(V2, Double)] = [(V2(-21, 0), 21), (V2(21, 0), 21), (V2(-118, 80), 20), (V2(118, 80), 20)]
+    static let padCones: [V2] = padRings.map { $0.0 } + stride(from: -96.0, through: 96, by: 16).map { V2($0, -85) }
+
+    static func renderPad(_ t: Track, ppm: Double) -> TrackImage {
+        let margin = 32.0
+        let bmin = t.wallMin - V2(margin, margin)
+        let bmax = t.wallMax + V2(margin, margin)
+        let W = Int(ceil((bmax.x - bmin.x) * ppm))
+        let H = Int(ceil((bmax.y - bmin.y) * ppm))
+        let ctx = makeContext(W, H)
+        let buf = ctx.data!.bindMemory(to: UInt8.self, capacity: W * H * 4)
+        let pal = palette(t.spec.theme)
+        let paintWhite = rgb(232, 232, 226)
+        let paintYellow = rgb(236, 196, 52)
+        let paintOrange = rgb(238, 110, 30)
+
+        func paint(_ c: RGB, _ col: RGB, _ p: V2, _ amount: Double) -> RGB {
+            let wear = fbm(p.x * 0.9, p.y * 0.9, octaves: 2, seed: 21)
+            return mixRGB(c, col, amount * (0.95 - 0.35 * smoothstep(0.45, 0.8, wear)))
+        }
+
+        func shade(_ p: V2) -> RGB {
+            let grain = hash2(Int(floor(p.x * ppm)), Int(floor(p.y * ppm)), 1)
+            let e = t.padEdgeDist(p)
+            if e <= 0 {
+                let n = fbm(p.x * 0.25, p.y * 0.25, octaves: 3, seed: 2)
+                let big = fbm(p.x * 0.018, p.y * 0.018, octaves: 3, seed: 17)
+                var c = pal.road * (0.9 + 0.14 * n + 0.08 * (big - 0.5) + 0.06 * (grain - 0.5))
+                // paikkauslaikut
+                if fbm(p.x * 0.035 + 40, p.y * 0.035, octaves: 2, seed: 13) > 0.72 { c *= 0.94 }
+                // saumat 25 m välein
+                let jx = abs(p.x.truncatingRemainder(dividingBy: 25)), jy = abs(p.y.truncatingRemainder(dividingBy: 25))
+                if jx < 0.07 || jy < 0.07 { c *= 0.78 }
+                // vanhat kumijäljet rinkuloiden kohdalla
+                for (cp, r) in padRings {
+                    let d = (p - cp).len
+                    guard abs(d - r) < 8 else { continue }
+                    let rub = exp(-pow((d - r) / 2.6, 2)) * (0.5 + 0.5 * fbm(p.x * 0.3, p.y * 0.3, octaves: 2, seed: 29))
+                    c *= 1 - 0.16 * rub
+                }
+                // reunaviiva
+                if e > -0.95 && e < -0.65 { c = paint(c, paintWhite, p, 1) }
+                // rinkulat
+                for (cp, r) in padRings where abs((p - cp).len - r) < 0.16 { c = paint(c, paintYellow, p, 1) }
+                // kartiomerkit
+                for q in padCones {
+                    let d = (p - q).len
+                    if d < 0.45 { c = paint(c, paintOrange, p, 1) } else if d < 0.6 { c = paint(c, paintWhite, p, 1) }
+                }
+                // katkoviivainen ohjauslenkki ja lähtöviiva
+                if let h = t.query(p) {
+                    if h.dist < 0.14 && Int(floor(h.s / 3)) % 2 == 0 { c = paint(c, paintWhite, p, 0.9) }
+                    if (h.s < 0.35 || h.s > t.length - 0.05) && h.dist < 3.5 { c = paint(c, paintWhite, p, 1) }
+                }
+                return c
+            }
+            if e <= Track.padEdge {
+                var c = rgb(150, 150, 146) * (0.92 + 0.08 * grain)
+                if e > Track.padEdge - 0.2 { c *= 0.8 }
+                return c
+            }
+            let n = fbm(p.x * 0.12, p.y * 0.12, octaves: 3, seed: 5)
+            let inside = p.x >= t.wallMin.x && p.x <= t.wallMax.x && p.y >= t.wallMin.y && p.y <= t.wallMax.y
+            if !inside {
+                let m = fbm(p.x * 0.06, p.y * 0.06, octaves: 3, seed: 7)
+                return pal.outside * (0.80 + 0.32 * m + 0.05 * grain)
+            }
+            var c = pal.runoff * (0.88 + 0.2 * n + 0.06 * (grain - 0.5))
+            if Int(floor(p.x / 7)) % 2 == 0 { c *= 1.06 }  // leikkuuraidat
+            if e < Track.padEdge + 1 { c *= 0.85 + 0.15 * (e - Track.padEdge) }  // reunan varjo
+            return c
+        }
+
+        DispatchQueue.concurrentPerform(iterations: H) { row in
+            let wy = bmax.y - (Double(row) + 0.5) / ppm
+            var o = row * W * 4
+            for col in 0..<W {
+                let wx = bmin.x + (Double(col) + 0.5) / ppm
+                let c = shade(V2(wx, wy))
+                buf[o] = UInt8(clamp(c.x, 0, 1) * 255)
+                buf[o + 1] = UInt8(clamp(c.y, 0, 1) * 255)
+                buf[o + 2] = UInt8(clamp(c.z, 0, 1) * 255)
+                buf[o + 3] = 255
+                o += 4
+            }
+        }
+
+        ctx.saveGState()
+        ctx.scaleBy(x: ppm, y: ppm)
+        ctx.translateBy(x: -bmin.x, y: -bmin.y)
+        drawTrees(ctx, t, bmin: bmin, bmax: bmax)
+        ctx.restoreGState()
+        return TrackImage(image: ctx.makeImage()!, origin: bmin, size: bmax - bmin)
+    }
+
+    private static func padMinimap(_ t: Track, maxSize: Double) -> (image: CGImage, origin: V2, scale: Double) {
+        let mn = t.wallMin, mx = t.wallMax
+        let sc = maxSize / max(mx.x - mn.x, mx.y - mn.y)
+        let pad = 6.0
+        let W = Int((mx.x - mn.x) * sc + 2 * pad), H = Int((mx.y - mn.y) * sc + 2 * pad)
+        let ctx = makeContext(W, H)
+        let origin = mn - V2(pad / sc, pad / sc)
+        func q(_ p: V2) -> CGPoint { ((p - origin) * sc).cg }
+        let half = t.pad ?? .zero
+        let lo = q(-half), hi = q(half)
+        let r = Track.padCorner * sc
+        let rect = CGPath(roundedRect: CGRect(x: lo.x, y: lo.y, width: hi.x - lo.x, height: hi.y - lo.y),
+                          cornerWidth: r, cornerHeight: r, transform: nil)
+        ctx.addPath(rect)
+        ctx.setFillColor(CGColor(gray: 0.95, alpha: 0.85))
+        ctx.fillPath()
+        ctx.addPath(rect)
+        ctx.setStrokeColor(CGColor(gray: 0, alpha: 0.55))
+        ctx.setLineWidth(3)
+        ctx.strokePath()
+        ctx.setStrokeColor(CGColor(gray: 0.35, alpha: 0.7))
+        ctx.setLineWidth(1.5)
+        for (i, p) in t.pts.enumerated() {
+            if i == 0 { ctx.move(to: q(p)) } else { ctx.addLine(to: q(p)) }
+        }
+        ctx.closePath()
+        ctx.strokePath()
+        ctx.setStrokeColor(CGColor(srgbRed: 0.85, green: 0.65, blue: 0.1, alpha: 0.9))
+        for (c, rr) in padRings {
+            let a = q(c)
+            ctx.strokeEllipse(in: CGRect(x: a.x - rr * sc, y: a.y - rr * sc, width: 2 * rr * sc, height: 2 * rr * sc))
+        }
+        ctx.setFillColor(CGColor(srgbRed: 0.9, green: 0.42, blue: 0.1, alpha: 1))
+        for c in padCones {
+            let a = q(c)
+            ctx.fillEllipse(in: CGRect(x: a.x - 1.5, y: a.y - 1.5, width: 3, height: 3))
+        }
+        return (ctx.makeImage()!, origin, sc)
+    }
+
     // MARK: Minikartta
 
     static func minimap(_ t: Track, maxSize: Double) -> (image: CGImage, origin: V2, scale: Double) {
+        if t.isPad { return padMinimap(t, maxSize: maxSize) }
         let mn = t.wallMin, mx = t.wallMax
         let sc = maxSize / max(mx.x - mn.x, mx.y - mn.y)
         let pad = 6.0

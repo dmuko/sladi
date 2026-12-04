@@ -217,6 +217,13 @@ final class Car {
         for i in 0..<4 { wheels[i].load = wheels[i].staticLoad }
     }
 
+    /// Siirtää autoa muuttamatta sen liiketilaa (harjoittelukentän reunan yli kulku).
+    func translate(by d: V2) {
+        pos += d
+        prevPos += d
+        for i in 0..<wheels.count { wheels[i].worldPos += d }
+    }
+
     func reset(pos p: V2, heading h: Double) {
         pos = p; prevPos = p
         heading = h; prevHeading = h

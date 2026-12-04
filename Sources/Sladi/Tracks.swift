@@ -1,7 +1,7 @@
 import Foundation
 
 extension TrackSpec {
-    static let all: [TrackSpec] = [summer, harbor, ice]
+    static let all: [TrackSpec] = [summer, harbor, ice, practice]
 
     static let summer = TrackSpec(
         id: "kesapuisto",
@@ -58,5 +58,20 @@ extension TrackSpec {
         ],
         width: 14,
         runoff: 9
+    )
+
+    static let practice = TrackSpec(
+        id: "harjoittelu",
+        name: "Harjoittelukenttä",
+        blurb: "Iso asfalttikenttä ilman seiniä: ympyrät, kahdeksikko ja pujottelu. Reunan yli ajaessa tulet toiselta puolelta takaisin.",
+        theme: .summer,
+        // Maalattu ohjauslenkki (ellipsi), jota tekoäly ja lähtöpaikka käyttävät.
+        points: (0..<20).map { i in
+            let a = -Double.pi / 2 + 2 * .pi * Double(i) / 20
+            return V2(95 * cos(a), 55 * sin(a))
+        },
+        width: 12,
+        runoff: 8,
+        pad: V2(150, 110)
     )
 }

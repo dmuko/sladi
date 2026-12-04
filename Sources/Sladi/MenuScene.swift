@@ -118,7 +118,8 @@ final class MenuScene: SKScene {
         let key = "\(ts.id).\(cs.id)\(Tuning.recordSuffix)"
         let best = d.object(forKey: "best.\(key)") != nil ? formatTime(d.double(forKey: "best.\(key)")) : "–"
         let drift = d.integer(forKey: "drift.\(key)")
-        bestLabel.text = "Ennätys: \(best)    Paras drifti: \(drift)" + (Tuning.isDefault ? "" : "   (omat säädöt)")
+        let records = ts.pad != nil ? "Paras drifti: \(drift)" : "Ennätys: \(best)    Paras drifti: \(drift)"
+        bestLabel.text = records + (Tuning.isDefault ? "" : "   (omat säädöt)")
 
         let mm = Assets.minimapOnly(trackIndex)
         preview.texture = SKTexture(cgImage: mm)

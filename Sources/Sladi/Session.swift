@@ -77,6 +77,11 @@ final class Session {
     func update(_ dt: Double, car: Car) {
         guard running else { return }
         raceTime += dt
+        if track.isPad {
+            // Kentällä ei kierroksia, suuntaa eikä haamua – vain driftipisteet.
+            updateDrift(dt, car: car, onTrack: track.onPad(car.pos))
+            return
+        }
         guard let h = track.query(car.pos) else { return }
         let L = track.length
         var dS = h.s - lastS
@@ -100,9 +105,12 @@ final class Session {
             ghostRec.append(GhostSample(t: Float(raceTime - lapStartTime), x: Float(car.pos.x), y: Float(car.pos.y), h: Float(car.heading)))
         }
 
-        // Driftipisteet: kulma × nopeus, kerroin kasvaa pitkissä ketjuissa
+        updateDrift(dt, car: car, onTrack: h.dist <= track.halfWidth + track.curbWidth)
+    }
+
+    /// Driftipisteet: kulma × nopeus, kerroin kasvaa pitkissä ketjuissa.
+    private func updateDrift(_ dt: Double, car: Car, onTrack: Bool) {
         let ang = abs(car.slipAngle)
-        let onTrack = h.dist <= track.halfWidth + track.curbWidth
         if car.impact > 3 && driftActive {
             driftActive = false
             if driftPoints * Double(multiplier) > 100 {

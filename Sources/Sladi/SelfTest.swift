@@ -160,6 +160,21 @@ enum Tools {
             }
         }
 
+        print("\n== Harjoittelukenttä ==")
+        let pad = Track(TrackSpec.practice)
+        var walls = 0
+        var probe = RNG(5)
+        for _ in 0..<20000 {
+            let p = V2(probe.range(pad.wallMin.x, pad.wallMax.x), probe.range(pad.wallMin.y, pad.wallMax.y))
+            if pad.wallContact(p) != nil || pad.surface(at: p) == .wall { walls += 1 }
+        }
+        let span = pad.wallMax - pad.wallMin
+        let wrapOK = pad.wrapOffset(V2(pad.wallMax.x + 0.1, 0)) == V2(-span.x, 0)
+            && pad.wrapOffset(V2(0, pad.wallMin.y - 0.1)) == V2(0, span.y)
+            && pad.wrapOffset(.zero) == nil
+        print(String(format: "  seinäosumia %d / 20000, keskellä %@, nurmella %@, reunan yli siirto %@", walls,
+                     "\(pad.surface(at: .zero))", "\(pad.surface(at: V2(pad.wallMax.x - 5, 0)))", wrapOK ? "OK" : "VIRHE"))
+
         print("\n== Tekoälykierrokset ==")
         for ts in TrackSpec.all {
             let track = Track(ts)
@@ -184,7 +199,7 @@ enum Tools {
                     if dS > track.length / 2 { dS -= track.length } else if dS < -track.length / 2 { dS += track.length }
                     dist += dS
                     lastS = q.s
-                    if q.dist > track.wallDist - 1.5 { wallT += dt }
+                    if !track.isPad && q.dist > track.wallDist - 1.5 { wallT += dt }
                     if dist >= track.length { firstLap = t }
                 }
                 print(String(format: "  %@: kierros %@, osumia %d, aika seinällä %.1f s%@", spec.name,

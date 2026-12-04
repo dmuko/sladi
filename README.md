@@ -66,6 +66,7 @@ Säädöt koskevat kaikkia autoja. Ennätykset ja haamut tallennetaan erikseen, 
 ## Sisältö
 
 - **Radat:** Kesäpuisto (nurmi ja rengasvallit), Satama (betoni, laiturit ja paljon öljyä) ja Jäärata (pakkaslunta, jonka pito on noin 45 % asfaltista).
+- **Harjoittelukenttä:** 300 × 220 m:n asfalttikenttä ilman seiniä. Kentälle on maalattu kaksi ympyrää, kahdeksikko, pujottelurivi ja katkoviivainen ohjauslenkki. Kun auto ajaa nurmen yli kentän reunalta, se tulee takaisin vastakkaiselta puolelta. Kentällä ei ole kierroksia eikä lähtölaskentaa, vain driftipisteet ja paras drifti.
 - **Autot:** Kärppä (kevyt takaveto, sladiopettaja), Sisu GTi (etuveto), Ukkonen V8 (raskas takaveto) ja Routa 4x4 (neliveto).
 - **Aika-ajo:** kierrosajat ja ennätys tallennetaan rata- ja autokohtaisesti. Paras kierros ajetaan uudelleen haamuautona.
 - **Driftipisteet:** pisteet kertyvät kulman ja nopeuden mukaan. Pitkä ketju kasvattaa kerrointa ×5:een asti. Seinään osuminen tai radalta poistuminen vie kertyneet pisteet.

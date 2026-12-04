@@ -75,6 +75,11 @@ final class GameScene: SKScene {
         session = Session(track: track, carId: spec.id + (config.autopilot ? "" : Tuning.recordSuffix), startS: 5)
         overview = config.overview
         super.init(size: size)
+        if track.isPad {
+            // Harjoittelukentällä ei lähtölaskentaa eikä kierroksia: ajo alkaa heti.
+            countdown = 0
+            session.start()
+        }
         anchorPoint = CGPoint(x: 0.5, y: 0.5)
         scaleMode = .resizeFill
         backgroundColor = nsColor(TrackArt.palette(TrackSpec.all[config.trackIndex].theme).outside * 0.8)
@@ -241,10 +246,16 @@ final class GameScene: SKScene {
         for _ in 0..<substeps { car.step(h, world: track) }
 
         // Turvaverkko: NaN tai radan ulkopuolelle karkaaminen
-        if !car.pos.x.isFinite || !car.pos.y.isFinite || track.query(car.pos) == nil {
+        if !car.pos.x.isFinite || !car.pos.y.isFinite || (!track.isPad && track.query(car.pos) == nil) {
             offTrackTime += 1
         }
         if offTrackTime > 0 { resetToTrack(); offTrackTime = 0 }
+        // Harjoittelukentällä ei ole seiniä: reunan yli ajava auto tulee takaisin vastakkaiselta puolelta.
+        if let off = track.wrapOffset(car.pos) {
+            car.translate(by: off)
+            camPos += off
+            for i in 0..<lastMarks.count { lastMarks[i] = nil }
+        }
 
         session.update(dt, car: car)
         emitEffects(dt)
@@ -256,6 +267,12 @@ final class GameScene: SKScene {
     }
 
     private func resetToTrack() {
+        if track.isPad {
+            let (p, h) = track.startPose(offset: 5)
+            car.reset(pos: p, heading: h)
+            session.showFlash("PALAUTUS", "", time: 1)
+            return
+        }
         let s = session.lastS
         let p = track.point(atS: s)
         let h = track.tangent(atS: s).angle
@@ -400,10 +417,17 @@ final class GameScene: SKScene {
 
     private func updateHUD(_ dt: Double, ghost: V2?) {
         let s = session
-        hud.lap.text = "KIERROS \(s.lap)" + (tuned ? "  · omat säädöt" : "")
-        hud.time.text = formatTime(s.running ? s.currentLapTime : 0)
-        hud.last.text = "EDELL. " + formatTime(s.lastLap)
-        hud.best.text = "PARAS  " + formatTime(s.bestLap)
+        if track.isPad {
+            hud.lap.text = "HARJOITTELU" + (tuned ? "  · omat säädöt" : "")
+            hud.time.text = formatTime(s.raceTime)
+            hud.last.text = "PISTEET \(s.driftTotal)"
+            hud.best.text = "PARAS DRIFTI \(s.bestDrift)"
+        } else {
+            hud.lap.text = "KIERROS \(s.lap)" + (tuned ? "  · omat säädöt" : "")
+            hud.time.text = formatTime(s.running ? s.currentLapTime : 0)
+            hud.last.text = "EDELL. " + formatTime(s.lastLap)
+            hud.best.text = "PARAS  " + formatTime(s.bestLap)
+        }
 
         let kmh = Int((car.speed * 3.6).rounded())
         hud.speed.text = "\(kmh)"
@@ -418,7 +442,7 @@ final class GameScene: SKScene {
         } else {
             hud.drift.isHidden = true
         }
-        hud.driftTotal.text = s.driftTotal > 0 || s.bestDrift > 0 ? "PISTEET \(s.driftTotal)   PARAS DRIFTI \(s.bestDrift)" : ""
+        hud.driftTotal.text = track.isPad ? "" : s.driftTotal > 0 || s.bestDrift > 0 ? "PISTEET \(s.driftTotal)   PARAS DRIFTI \(s.bestDrift)" : ""
 
         if gamePaused {
             hud.center.text = "TAUKO"

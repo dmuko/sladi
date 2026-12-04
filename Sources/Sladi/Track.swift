@@ -19,6 +19,9 @@ struct TrackSpec {
     var width: Double = 12
     var runoff: Double = 8
     var oil: [OilSpec] = []
+    /// Harjoittelukenttä: asfalttialueen puolikkaat mitat (keskipiste origossa). Seiniä ei ole;
+    /// `points` on silloin vain maalattu ohjauslenkki tekoälyä ja lähtöpaikkaa varten.
+    var pad: V2? = nil
 }
 
 struct OilSpot {
@@ -73,6 +76,14 @@ final class Track: World {
     let coverR: Double
     let wallMin: V2
     let wallMax: V2
+
+    /// Harjoittelukentän asfaltin puolikkaat mitat, kulmapyöristys ja ympäröivä alue.
+    /// Kentällä `wallMin…wallMax` on maailman raja, jonka yli auto siirtyy vastakkaiselle reunalle.
+    let pad: V2?
+    static let padCorner = 18.0
+    static let padEdge = 1.2
+    static let padMargin = 30.0
+    var isPad: Bool { pad != nil }
 
     init(_ spec: TrackSpec) {
         self.spec = spec
@@ -153,8 +164,15 @@ final class Track: World {
         self.coverR = coverR
         var mn = V2(Double.infinity, Double.infinity), mx = -mn
         for p in pts { mn = pointwiseMin(mn, p); mx = pointwiseMax(mx, p) }
-        wallMin = mn - V2(wallDist + barrierWidth, wallDist + barrierWidth)
-        wallMax = mx + V2(wallDist + barrierWidth, wallDist + barrierWidth)
+        pad = spec.pad
+        if let pad = spec.pad {
+            let e = pad + V2(Track.padMargin, Track.padMargin)
+            wallMin = -e
+            wallMax = e
+        } else {
+            wallMin = mn - V2(wallDist + barrierWidth, wallDist + barrierWidth)
+            wallMax = mx + V2(wallDist + barrierWidth, wallDist + barrierWidth)
+        }
         let gOrigin = mn - V2(coverR + 1, coverR + 1)
         let gw = Int(ceil((mx.x - mn.x + 2 * coverR + 2) / cell))
         let gh = Int(ceil((mx.y - mn.y + 2 * coverR + 2) / cell))
@@ -251,6 +269,11 @@ final class Track: World {
     }
 
     func surface(at p: V2) -> Surface {
+        if isPad {
+            let e = padEdgeDist(p)
+            if e <= 0 { return road }
+            return e <= Track.padEdge ? .concrete : runoffSurface
+        }
         guard let h = query(p) else { return .wall }
         if h.dist <= halfWidth {
             if !oil.isEmpty && oilFactor(p) < 1 { return .oil }
@@ -262,10 +285,35 @@ final class Track: World {
     }
 
     func wallContact(_ p: V2) -> (normal: V2, depth: Double)? {
+        if isPad { return nil }
         guard let h = query(p) else { return nil }
         let pen = h.dist - wallDist
         guard pen > 0, h.dist > 1e-6 else { return nil }
         return ((h.closest - p) / h.dist, pen)
+    }
+
+    // MARK: Harjoittelukenttä
+
+    /// Etumerkillinen etäisyys asfaltin reunasta (negatiivinen kentän sisällä).
+    func padEdgeDist(_ p: V2) -> Double {
+        guard let pad else { return 0 }
+        let r = Track.padCorner
+        let qx = abs(p.x) - (pad.x - r), qy = abs(p.y) - (pad.y - r)
+        let outside = V2(max(qx, 0), max(qy, 0)).len
+        return outside + min(max(qx, qy), 0) - r
+    }
+
+    /// Kentän pinnalla (asfaltti tai reunabetoni) – driftipisteet kertyvät vain täällä.
+    func onPad(_ p: V2) -> Bool { padEdgeDist(p) <= Track.padEdge }
+
+    /// Siirtymä, joka tuo maailman rajan ylittäneen pisteen vastakkaiselta reunalta takaisin.
+    func wrapOffset(_ p: V2) -> V2? {
+        guard isPad else { return nil }
+        let span = wallMax - wallMin
+        var o = V2.zero
+        if p.x < wallMin.x { o.x = span.x } else if p.x > wallMax.x { o.x = -span.x }
+        if p.y < wallMin.y { o.y = span.y } else if p.y > wallMax.y { o.y = -span.y }
+        return o.x == 0 && o.y == 0 ? nil : o
     }
 
     // MARK: Keskilinjan apufunktiot
